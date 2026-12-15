@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.3
+
+- Fixed repeated false "configuration reloaded" notifications triggered by writes to other files in the config folder (such as `stats.json` or `update.json`) when `config.json` came from an older version or differed only in formatting
+
 ## 0.3.2
 
 - Shortcut trigger-key recording now works like SpaceLauncher: hold the leader key (such as Space), press one or more trigger keys, and release the leader to finish automatically—no Esc needed. Pressing a trigger key directly (or tapping a tap-mode leader first) also finishes on release

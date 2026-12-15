@@ -322,7 +322,7 @@ func (a *App) pageHint(c *Ctx, view Rect) {
 	seg("hint/monitor", T("显示在哪块屏幕"), T("只在多显示器时有区别。"), []string{"focus", "pointer"}, []string{T("当前窗口所在"), T("鼠标所在")}, &h.Monitor, false)
 	ctl, rh := a.row(c, ix, iy, inner, T("搜索键"), T("提示窗出现时按它，输入文字搜索全部快捷键；方向键选择，Enter 运行。"), 190, false)
 	key := h.SearchKey
-	if a.recorder(c, "search", Rect{ctl.X, ctl.Y - 6, 190, 46}, T("未设置"), true, func(kx, ky float64) float64 {
+	if a.recorder(c, "search", Rect{ctl.X, ctl.Y - 6, 190, 46}, T("未设置"), key != "", func(kx, ky float64) float64 {
 		if key == "" {
 			return 0
 		}

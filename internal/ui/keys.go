@@ -717,21 +717,26 @@ func (a *App) drawer(c *Ctx) {
 			if pick == 0 {
 				d.Leader = ""
 			}
+			l = a.leaderOf(d)
+			if len(d.Keys) == 0 && l.Mode == config.Hold {
+				a.startRec("keys")
+			}
 		}
 		y += 34 + 16
 	}
 
 	field(T("触发键"))
-	if a.recorder(c, "keys", Rect{x, y, w, 46}, "", true, func(kx, ky float64) float64 {
+	if a.recorder(c, "keys", Rect{x, y, w, 46}, "", len(d.Keys) > 0, func(kx, ky float64) float64 {
 		w0 := kx
-		kx += c.Chord(l.Key, kx, ky, true)
+		ly := ky
+		if a.rec == "keys" && a.recLeadHeld {
+			ly += 1.5
+		}
+		kx += c.Chord(l.Key, kx, ly, true)
 		for _, k := range d.Keys {
 			c.Text("›", FSmall, Rect{kx, ky, 16, 26}, p.Faint, Center)
 			kx += 16
 			kx += c.Cap(k, kx, ky, false)
-		}
-		if len(d.Keys) == 0 {
-			return 0.1
 		}
 		return kx - w0
 	}) {
@@ -764,7 +769,7 @@ func (a *App) drawer(c *Ctx) {
 		if c.Click(id, r) && !cur {
 			d.Action = config.Action{Type: tn[0]}
 			act = &d.Action
-			a.stopRec()
+			a.finishRec()
 			c.Blur()
 			if tn[0] == config.InputMethod && a.layouts == nil {
 				a.layouts = a.H.Layouts()
@@ -905,7 +910,7 @@ func (a *App) drawer(c *Ctx) {
 		y += 34 + 14
 	case config.Keystroke:
 		field(T("要模拟的按键"))
-		if a.recorder(c, "chord", Rect{x, y, w, 46}, T("点这里，然后按下组合键，例如 Ctrl+Shift+T"), true, func(kx, ky float64) float64 {
+		if a.recorder(c, "chord", Rect{x, y, w, 46}, T("点这里，然后按下组合键，例如 Ctrl+Shift+T"), act.Chord != "", func(kx, ky float64) float64 {
 			if act.Chord == "" {
 				return 0
 			}
@@ -1106,7 +1111,7 @@ func (a *App) drawer(c *Ctx) {
 func (a *App) saveDraft(c *Ctx) {
 	d := a.draft
 	c.Blur()
-	a.stopRec()
+	a.finishRec()
 	if len(d.Keys) == 0 && a.leaderOf(d).Mode == config.Hold {
 		a.say(T("先录制至少一个触发键"), true)
 		return

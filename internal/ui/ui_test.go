@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
@@ -449,5 +450,188 @@ func TestUpdateCard(t *testing.T) {
 	}
 	if !r.host.cfg.NoUpdateCheck || r.host.saves == 0 {
 		t.Fatalf("NoUpdateCheck=%v saves=%d", r.host.cfg.NoUpdateCheck, r.host.saves)
+	}
+}
+
+func TestRecordKeysHoldLeader(t *testing.T) {
+	r := newRig(t)
+	r.frame()
+	r.clickText(t, T("新建"))
+	if r.app.draft == nil || r.app.rec != "keys" {
+		t.Fatalf("expected live keys recorder on new binding, draft=%v rec=%q", r.app.draft, r.app.rec)
+	}
+	tap := func(keys ...string) {
+		for _, k := range keys {
+			r.app.OnRecordKey(k, true)
+			r.app.OnRecordKey(k, false)
+		}
+	}
+
+	// Hold Space (with OS auto-repeat) + G (with repeat) + release G + release Space.
+	r.app.OnRecordKey("Space", true)
+	r.app.OnRecordKey("Space", true)
+	r.app.OnRecordKey("G", true)
+	r.app.OnRecordKey("G", true)
+	r.app.OnRecordKey("G", false)
+	r.app.OnRecordKey("Space", false)
+	if !reflect.DeepEqual(r.app.draft.Keys, []string{"G"}) || r.app.rec != "" || r.app.toast != "" {
+		t.Fatalf("hold Space+G: keys=%v rec=%q toast=%q", r.app.draft.Keys, r.app.rec, r.app.toast)
+	}
+
+	// Multi-key sequence while holding Space.
+	r.app.startRec("keys")
+	r.app.OnRecordKey("Space", true)
+	tap("F", "D")
+	r.app.OnRecordKey("Space", false)
+	if !reflect.DeepEqual(r.app.draft.Keys, []string{"F", "D"}) || r.app.rec != "" {
+		t.Fatalf("hold Space+F+D: keys=%v rec=%q", r.app.draft.Keys, r.app.rec)
+	}
+
+	// Rollover release: release Space before G.
+	r.app.startRec("keys")
+	r.app.OnRecordKey("Space", true)
+	r.app.OnRecordKey("G", true)
+	r.app.OnRecordKey("Space", false)
+	r.app.OnRecordKey("G", false)
+	if !reflect.DeepEqual(r.app.draft.Keys, []string{"G"}) || r.app.rec != "" {
+		t.Fatalf("rollover release: keys=%v rec=%q", r.app.draft.Keys, r.app.rec)
+	}
+
+	// Empty Space tap keeps recording, then direct single key finishes on release.
+	r.app.startRec("keys")
+	tap("Space")
+	if r.app.rec != "keys" {
+		t.Fatalf("empty Space tap stopped recording: rec=%q", r.app.rec)
+	}
+	tap("G")
+	if !reflect.DeepEqual(r.app.draft.Keys, []string{"G"}) || r.app.rec != "" {
+		t.Fatalf("direct key after Space tap: keys=%v rec=%q", r.app.draft.Keys, r.app.rec)
+	}
+
+	// Pre-Space rollover: G down before Space down, finished when Space releases.
+	r.app.startRec("keys")
+	r.app.OnRecordKey("G", true)
+	r.app.OnRecordKey("Space", true)
+	r.app.OnRecordKey("G", false)
+	r.app.OnRecordKey("Space", false)
+	if !reflect.DeepEqual(r.app.draft.Keys, []string{"G"}) || r.app.rec != "" {
+		t.Fatalf("pre-Space rollover: keys=%v rec=%q", r.app.draft.Keys, r.app.rec)
+	}
+
+	// Backspace undoes the last recorded key while holding Space; Space+Backspace as first key records Backspace.
+	r.app.startRec("keys")
+	r.app.OnRecordKey("Space", true)
+	tap("F", "Backspace", "G")
+	r.app.OnRecordKey("Space", false)
+	if !reflect.DeepEqual(r.app.draft.Keys, []string{"G"}) || r.app.rec != "" {
+		t.Fatalf("Backspace undo: keys=%v rec=%q", r.app.draft.Keys, r.app.rec)
+	}
+	r.app.startRec("keys")
+	r.app.OnRecordKey("Space", true)
+	tap("Backspace")
+	r.app.OnRecordKey("Space", false)
+	if !reflect.DeepEqual(r.app.draft.Keys, []string{"Backspace"}) || r.app.rec != "" {
+		t.Fatalf("Space+Backspace first key: keys=%v rec=%q", r.app.draft.Keys, r.app.rec)
+	}
+
+	// Double-tap same key filters OS repeat while allowing two real presses.
+	r.app.startRec("keys")
+	r.app.OnRecordKey("Space", true)
+	r.app.OnRecordKey("Z", true)
+	r.app.OnRecordKey("Z", true)
+	r.app.OnRecordKey("Z", false)
+	r.app.OnRecordKey("Z", true)
+	r.app.OnRecordKey("Z", false)
+	r.app.OnRecordKey("Space", false)
+	if !reflect.DeepEqual(r.app.draft.Keys, []string{"Z", "Z"}) || r.app.rec != "" {
+		t.Fatalf("double tap Z: keys=%v rec=%q", r.app.draft.Keys, r.app.rec)
+	}
+}
+
+func TestRecordKeysAppendCancelAndOutsideClick(t *testing.T) {
+	r := newRig(t)
+	r.frame()
+	r.clickText(t, T("新建"))
+	for i := 0; i < 60; i++ {
+		r.frame()
+	}
+
+	// Clicking outside the active recorder stops recording without blocking the click.
+	if r.app.rec != "keys" {
+		t.Fatalf("expected rec=keys, got %q", r.app.rec)
+	}
+	r.clickText(t, T("打开网址"))
+	if r.app.rec != "" || r.app.draft.Action.Type != config.OpenURL {
+		t.Fatalf("outside click: rec=%q type=%q", r.app.rec, r.app.draft.Action.Type)
+	}
+
+	// Record initial key ["F"].
+	r.app.startRec("keys")
+	r.app.OnRecordKey("F", true)
+	r.app.OnRecordKey("F", false)
+	r.frame()
+	if !reflect.DeepEqual(r.app.draft.Keys, []string{"F"}) {
+		t.Fatalf("initial keys=%v", r.app.draft.Keys)
+	}
+
+	// Re-recording and cancelling via Esc restores ["F"].
+	r.app.startRec("keys")
+	r.app.OnRecordKey("G", true)
+	r.app.OnRecordKey("Space", true)
+	r.app.OnRecordKey("Esc", true)
+	r.app.OnRecordKey("Esc", false)
+	if r.app.rec != "" || !reflect.DeepEqual(r.app.draft.Keys, []string{"F"}) {
+		t.Fatalf("Esc cancel restore: rec=%q keys=%v", r.app.rec, r.app.draft.Keys)
+	}
+
+	// Clicking "+ 加一键", then cancelling via Frame Esc keeps ["F"] and keeps editor open.
+	r.clickText(t, T("加一键"))
+	if r.app.rec != "keys" || !reflect.DeepEqual(r.app.draft.Keys, []string{"F"}) {
+		t.Fatalf("append start: rec=%q keys=%v", r.app.rec, r.app.draft.Keys)
+	}
+	r.ctx.Key = "Esc"
+	r.frame()
+	if r.app.rec != "" || r.app.draft == nil || !reflect.DeepEqual(r.app.draft.Keys, []string{"F"}) {
+		t.Fatalf("Frame Esc cancel append: rec=%q draft=%v", r.app.rec, r.app.draft)
+	}
+
+	// Clicking "+ 加一键" and pressing D appends D and finishes.
+	r.clickText(t, T("加一键"))
+	r.app.OnRecordKey("D", true)
+	r.app.OnRecordKey("D", false)
+	if r.app.rec != "" || !reflect.DeepEqual(r.app.draft.Keys, []string{"F", "D"}) {
+		t.Fatalf("append D: rec=%q keys=%v", r.app.rec, r.app.draft.Keys)
+	}
+}
+
+func TestRecordKeysTapLeader(t *testing.T) {
+	r := newRig(t)
+	r.app.cfg.Leaders = []config.Leader{{ID: "tap", Mode: config.Tap, Key: "Alt+S"}}
+	r.app.cfg.Bindings = nil
+	r.app.save(true)
+	r.app.openEditor(r.ctx, r.app.newBinding(nil), true)
+
+	// Pressing Alt+S then G ignores the tap leader chord and records ["G"].
+	r.app.startRec("keys")
+	r.app.OnRecordKey("LAlt", true)
+	r.app.OnRecordKey("S", true)
+	r.app.OnRecordKey("S", false)
+	r.app.OnRecordKey("LAlt", false)
+	r.app.OnRecordKey("G", true)
+	r.app.OnRecordKey("G", false)
+	if r.app.rec != "" || !reflect.DeepEqual(r.app.draft.Keys, []string{"G"}) {
+		t.Fatalf("tap leader Alt+S then G: rec=%q keys=%v", r.app.rec, r.app.draft.Keys)
+	}
+
+	// Pressing Alt+S then S records ["S"].
+	r.app.startRec("keys")
+	r.app.OnRecordKey("LAlt", true)
+	r.app.OnRecordKey("S", true)
+	r.app.OnRecordKey("S", false)
+	r.app.OnRecordKey("LAlt", false)
+	r.app.OnRecordKey("S", true)
+	r.app.OnRecordKey("S", false)
+	if r.app.rec != "" || !reflect.DeepEqual(r.app.draft.Keys, []string{"S"}) {
+		t.Fatalf("tap leader Alt+S then S: rec=%q keys=%v", r.app.rec, r.app.draft.Keys)
 	}
 }

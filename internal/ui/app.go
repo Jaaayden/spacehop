@@ -75,12 +75,18 @@ type App struct {
 	sel    map[string]bool
 	shown  int
 
-	draft    *config.Binding
-	draftNew bool
-	rectS    [4]string
-	rec      string // which recorder is live: "keys", "chord", "search", "lead:N"
-	recMods  []string
-	recLone  string
+	draft       *config.Binding
+	draftNew    bool
+	rectS       [4]string
+	rec         string          // which recorder is live: "keys", "chord", "search", "lead:N"
+	recMods     []string        // physical modifiers currently held
+	recLone     string          // single modifier that may become a lone-modifier tap leader
+	recPrev     []string        // draft.Keys before "keys" recording started
+	recAppend   bool            // append to draft.Keys instead of replacing
+	recAdded    int             // trigger keys recorded in this "keys" session
+	recLeadHeld bool            // hold leader is currently held down during "keys" recording
+	recDown     map[string]bool // non-modifier keys currently held (filters OS auto-repeat)
+	pressOnRec  bool            // pointer went down inside the live recorder this frame
 
 	dialog   string // "apps", "import", "merge", "full"
 	pickFor  string
@@ -141,7 +147,7 @@ func (a *App) Refresh() {
 }
 
 // OnDeactivate is called when the window stops being the active one.
-func (a *App) OnDeactivate() { a.stopRec() }
+func (a *App) OnDeactivate() { a.finishRec() }
 
 // SetDark tells the window whether the system uses dark colours.
 func (a *App) SetDark(dark bool) { a.dark = dark }
@@ -241,6 +247,12 @@ func (a *App) modal() bool { return a.draft != nil || a.dialog != "" }
 
 // Frame describes and draws the whole window.
 func (a *App) Frame(c *Ctx) {
+	a.pressOnRec = false
+	defer func() {
+		if !c.Dry && c.Pressed && a.rec != "" && !a.pressOnRec {
+			a.finishRec()
+		}
+	}()
 	c.P = &Light
 	if a.Dark() {
 		c.P = &Dark
@@ -250,7 +262,7 @@ func (a *App) Frame(c *Ctx) {
 	if c.Key == "Esc" {
 		switch {
 		case a.rec != "":
-			a.stopRec()
+			a.cancelRec()
 		case a.dialog != "":
 			a.dialog = ""
 		case a.draft != nil:
@@ -339,7 +351,7 @@ func (a *App) rail(c *Ctx) {
 		if c.Click(id, r) && a.page != i {
 			a.page = i
 			a.sel = map[string]bool{}
-			a.stopRec()
+			a.finishRec()
 			c.Blur()
 			if i != pageActivity {
 				a.logSeq++
@@ -436,9 +448,27 @@ func genericMod(k string) string {
 }
 
 func (a *App) startRec(id string) {
+	if id == "keys" {
+		a.startRecKeys(false)
+		return
+	}
 	a.rec, a.recMods, a.recLone = id, nil, ""
-	if id == "keys" && a.draft != nil {
-		a.draft.Keys = []string{}
+	a.recPrev, a.recAppend, a.recAdded, a.recLeadHeld = nil, false, 0, false
+	a.recDown = map[string]bool{}
+	a.H.Record(true)
+}
+
+func (a *App) startRecKeys(appendMode bool) {
+	a.rec, a.recMods, a.recLone = "keys", nil, ""
+	a.recAppend, a.recAdded, a.recLeadHeld = appendMode, 0, false
+	a.recDown = map[string]bool{}
+	if a.draft != nil {
+		a.recPrev = append([]string{}, a.draft.Keys...)
+		if !appendMode {
+			a.draft.Keys = []string{}
+		}
+	} else {
+		a.recPrev = nil
 	}
 	a.H.Record(true)
 }
@@ -446,8 +476,41 @@ func (a *App) startRec(id string) {
 func (a *App) stopRec() {
 	if a.rec != "" {
 		a.rec = ""
+		a.recMods, a.recLone, a.recPrev = nil, "", nil
+		a.recAppend, a.recAdded, a.recLeadHeld = false, 0, false
+		a.recDown = nil
 		a.H.Record(false)
 	}
+}
+
+func (a *App) cancelRec() {
+	if a.rec == "keys" && a.draft != nil {
+		a.draft.Keys = append([]string{}, a.recPrev...)
+	}
+	a.stopRec()
+}
+
+func (a *App) finishRec() {
+	if a.rec == "keys" && a.draft != nil && a.recAdded == 0 {
+		a.draft.Keys = append([]string{}, a.recPrev...)
+	}
+	a.stopRec()
+}
+
+func sameChord(a, b string) bool {
+	ma, ka, ea := config.ParseChord(a)
+	mb, kb, eb := config.ParseChord(b)
+	if ea != nil || eb != nil || ka != kb {
+		return false
+	}
+	var ba, bb uint8
+	for _, m := range ma {
+		ba |= config.ModBit(m)
+	}
+	for _, m := range mb {
+		bb |= config.ModBit(m)
+	}
+	return ba == bb
 }
 
 // OnRecordKey receives every key while a recorder is live. Names are
@@ -494,10 +557,31 @@ func (a *App) OnRecordKey(key string, down bool) {
 	}
 	a.recLone = ""
 	if !down {
+		delete(a.recDown, key)
+		if a.rec == "keys" && a.draft != nil {
+			l := a.leaderOf(a.draft)
+			if l.Mode == config.Hold && key == l.Key {
+				a.recLeadHeld = false
+				if a.recAdded > 0 {
+					a.stopRec()
+				}
+				return
+			}
+			if !a.recLeadHeld && a.recAdded > 0 {
+				a.stopRec()
+			}
+		}
 		return
 	}
+	if a.recDown[key] {
+		return
+	}
+	if a.recDown == nil {
+		a.recDown = map[string]bool{}
+	}
+	a.recDown[key] = true
 	if key == "Esc" {
-		a.stopRec()
+		a.cancelRec()
 		return
 	}
 	chord := func() string {
@@ -515,14 +599,31 @@ func (a *App) OnRecordKey(key string, down bool) {
 	switch {
 	case a.rec == "keys" && a.draft != nil:
 		l := a.leaderOf(a.draft)
-		if (l.Mode == config.Hold && key == l.Key) || (key == "Backspace" && len(a.draft.Keys) > 0) {
+		if l.Mode == config.Hold && key == l.Key {
+			a.recLeadHeld = true
+			return
+		}
+		if l.Mode == config.Tap && !a.recAppend && len(a.draft.Keys) == 0 && sameChord(chord(), l.Key) {
+			return
+		}
+		if key == "Backspace" && a.recAdded > 0 {
+			a.draft.Keys = a.draft.Keys[:len(a.draft.Keys)-1]
+			a.recAdded--
+			return
+		}
+		if key == "Backspace" && len(a.draft.Keys) > 0 {
 			a.say(T("这个键不能用作触发键"), true)
 			return
 		}
-		a.draft.Keys = append(a.draft.Keys, key)
-		if len(a.draft.Keys) >= config.MaxKeys {
-			a.stopRec()
+		if _, ok := config.VK(key); !ok {
+			a.say(T("这个键不能用作触发键"), true)
+			return
 		}
+		if len(a.draft.Keys) >= config.MaxKeys {
+			return
+		}
+		a.draft.Keys = append(a.draft.Keys, key)
+		a.recAdded++
 	case a.rec == "chord" && a.draft != nil:
 		a.draft.Action.Chord = chord()
 		a.stopRec()
@@ -568,12 +669,38 @@ func (a *App) recLeader() *config.Leader {
 	return nil
 }
 
+func (a *App) recLiveHint() string {
+	if a.rec == "keys" && a.draft != nil {
+		l := a.leaderOf(a.draft)
+		if l.Mode == config.Hold {
+			switch {
+			case a.recLeadHeld && a.recAdded > 0:
+				return i18n.F("可继续按键，松开 %s 完成", l.Key)
+			case a.recLeadHeld:
+				return i18n.F("再按触发键，松开 %s 完成", l.Key)
+			case a.recAppend:
+				return T("按下一个触发键… Esc 取消")
+			default:
+				return i18n.F("按住 %s 加按键，或直接按键", l.Key)
+			}
+		}
+		if a.recAppend {
+			return T("按下一个触发键… Esc 取消")
+		}
+		return T("按下触发键… Esc 取消")
+	}
+	return T("现在按键… Esc 取消")
+}
+
 // recorder draws a key-recording box and handles clicks on it.
 // draw paints the current value at (x, y) and returns its width.
 func (a *App) recorder(c *Ctx, id string, r Rect, empty string, canClear bool, draw func(x, y float64) float64) (cleared bool) {
 	p := c.P
 	live := a.rec == id
-	clicked := c.Click(id, r) // before the Clear button, which lies on top
+	if live && c.inputOff == 0 && r.In(c.MX, c.MY) {
+		a.pressOnRec = true
+	}
+	clicked := c.Click(id, r) // before buttons on top
 	fill, line := raster.RGB(p.Raised), raster.RGB(p.Line2)
 	if live {
 		fill, line = raster.RGB(p.AccentSoft), raster.RGB(p.AccentText)
@@ -585,19 +712,41 @@ func (a *App) recorder(c *Ctx, id string, r Rect, empty string, canClear bool, d
 	}
 	hint := T("点这里录制")
 	if live {
-		hint = T("现在按键… Esc 结束")
+		hint = a.recLiveHint()
 	}
 	hw := c.TextW(FSmall, hint)
-	if canClear && !live && w > 0 {
-		if ok, _ := c.Button(id+"/clear", r.X+r.W-c.BtnW("", T("清除"))-4, r.Y+(r.H-34)/2, "", T("清除"), BtnGhost, false); ok {
+	if canClear && !live {
+		cw := c.BtnW("", T("清除"))
+		bx := r.X + r.W - 4 - cw
+		if ok, _ := c.Button(id+"/clear", bx, r.Y+(r.H-34)/2, "", T("清除"), BtnGhost, false); ok {
 			return true
+		}
+		if id == "keys" && a.draft != nil && len(a.draft.Keys) < config.MaxKeys {
+			aw := c.BtnW(IconPlus, T("加一键"))
+			lbl := T("加一键")
+			if bx-4-aw <= r.X+10+w+8 {
+				aw = c.BtnW(IconPlus, "")
+				lbl = ""
+			}
+			if bx-4-aw > r.X+10+w+8 {
+				ax := bx - 4 - aw
+				by := r.Y + (r.H-34)/2
+				ok, _ := c.Button(id+"/add", ax, by, IconPlus, lbl, BtnGhost, false)
+				if lbl == "" {
+					c.SetTip(id+"/add", Rect{ax, by, aw, 34}, T("加一键"))
+				}
+				if ok {
+					c.Blur()
+					a.startRecKeys(true)
+				}
+			}
 		}
 	} else if r.W-w-30 > hw {
 		c.Text(hint, FSmall, Rect{r.X, r.Y, r.W - 12, r.H}, p.Muted, Right)
 	}
 	if clicked {
 		if live {
-			a.stopRec()
+			a.finishRec()
 		} else {
 			c.Blur()
 			a.startRec(id)

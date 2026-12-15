@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2
+
+- Shortcut trigger-key recording now works like SpaceLauncher: hold the leader key (such as Space), press one or more trigger keys, and release the leader to finish automatically—no Esc needed. Pressing a trigger key directly (or tapping a tap-mode leader first) also finishes on release
+- Added an "+ Add key" button in the trigger-key box to extend multi-key sequences; Esc now cancels recording and restores the previous keys, and clicking outside stops recording so text fields are not interrupted
+
 ## 0.3.1
 
 - New command `--update`: check for updates and install a newer version, for scripts and for testing the updater

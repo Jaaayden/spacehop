@@ -2,7 +2,6 @@ package win
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"log"
 	"os"
@@ -133,7 +132,9 @@ func (a *App) Apply(c *config.Config) error {
 	ApplyLanguage(c)
 	a.pending.Store(c)
 	a.current.Store(c)
-	pPostMessage.Call(a.hwnd, msgApply, 0, 0)
+	if a.hwnd != 0 {
+		pPostMessage.Call(a.hwnd, msgApply, 0, 0)
+	}
 	settingsMu.Lock()
 	if settingsHwnd > 1 {
 		pPostMessage.Call(settingsHwnd, msgSetRefresh, 0, 0)
@@ -152,7 +153,9 @@ func (a *App) NotifyURL(title, text, url string) {
 		a.notices = append(a.notices, notice{title, text, url})
 	}
 	a.mu.Unlock()
-	pPostMessage.Call(a.hwnd, msgNotify, 0, 0)
+	if a.hwnd != 0 {
+		pPostMessage.Call(a.hwnd, msgNotify, 0, 0)
+	}
 }
 
 // onUI runs f on the UI thread.
@@ -641,19 +644,35 @@ func (a *App) reload(report bool) {
 	if err != nil {
 		return
 	}
-	cur, _ := json.MarshalIndent(a.Config(), "", "  ")
-	if bytes.Equal(bytes.TrimSpace(data), bytes.TrimSpace(cur)) {
-		return
-	}
+	a.reloadData(data, report)
+}
+
+func (a *App) reloadData(data []byte, report bool) bool {
 	c, err := config.Parse(data)
 	if err != nil {
 		a.Notify(i18n.T("配置文件被改动了，但内容有问题，仍在使用原来的配置：") + err.Error())
-		return
+		return false
+	}
+	if config.Equal(c, a.Config()) {
+		return false
 	}
 	_ = a.Apply(c)
 	if report {
 		a.Notify(i18n.T("已重新载入配置文件"))
 	}
+	return true
+}
+
+func (a *App) reloadIfChanged(last *[]byte, hasLast *bool) bool {
+	data, err := os.ReadFile(config.Path())
+	if err != nil {
+		return false
+	}
+	if *hasLast && bytes.Equal(data, *last) {
+		return false
+	}
+	*last, *hasLast = data, true
+	return a.reloadData(data, true)
 }
 
 // watchConfig reloads the configuration when the file is edited by hand.
@@ -663,15 +682,17 @@ func (a *App) watchConfig() {
 	if h == 0 || h == ^uintptr(0) {
 		return
 	}
+	last, err := os.ReadFile(config.Path())
+	hasLast := err == nil
 	for {
 		if r, _, _ := pWaitForSingleObj.Call(h, 0xFFFFFFFF); r != 0 {
 			return
 		}
 		time.Sleep(300 * time.Millisecond) // let the writer finish
-		a.reload(true)
 		if r, _, _ := pFindNextChange.Call(h); r == 0 {
 			return
 		}
+		a.reloadIfChanged(&last, &hasLast)
 	}
 }
 

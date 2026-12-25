@@ -1,63 +1,125 @@
-<p align="center"><img src="assets/icon-128.png" width="88" alt=""></p>
-<h1 align="center">SpaceHop</h1>
-<p align="center">Hold Space, press a key, and it is done.<br>A key-driven launcher for Windows.</p>
-<p align="center"><a href="README.zh-CN.md">中文</a> · <b>English</b></p>
+<p align="center">
+  <img src="assets/icon-128.png" width="96" alt="SpaceHop icon">
+</p>
 
-<p align="center"><img src="assets/settings-en.png" width="760" alt="The settings window"></p>
+<h1 align="center">SpaceHop</h1>
+
+<p align="center">
+  Hold Space, press a key, and it is done.<br>
+  A fast, single-binary, key-driven launcher for Windows.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Jaaayden/spacehop/releases/latest"><img src="https://img.shields.io/github/v/release/Jaaayden/spacehop?style=flat-square&color=84CC16&label=release" alt="Latest release"></a>
+  <a href="https://github.com/Jaaayden/spacehop/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Jaaayden/spacehop/ci.yml?branch=main&style=flat-square&label=CI" alt="CI status"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20(x64%20%7C%20ARM64)-0078D4?style=flat-square" alt="Platform: Windows 10 or 11 (x64, ARM64)"></a>
+  <a href="#acknowledgements"><img src="https://img.shields.io/badge/Go-1.22%2B%20(stdlib%20only)-00ADD8?style=flat-square" alt="Go 1.22+ stdlib only"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MITNC--1.1-red.svg?style=flat-square" alt="License: MITNC-1.1"></a>
+</p>
+
+<p align="center">
+  <b>English</b> | <a href="./README.zh-CN.md">简体中文</a>
+</p>
+
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#first-steps">First steps</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#privacy-security-and-updates">Privacy &amp; Updates</a> ·
+  <a href="#command-line">Command line</a> ·
+  <a href="#contributing">Contributing</a> ·
+  <a href="#license">License</a>
+</p>
+
+<p align="center">
+  <img src="assets/settings-en.png" width="760" alt="SpaceHop settings window in English dark theme showing the interactive keyboard map and shortcut list">
+  <br>
+  <em>Settings window (dark theme, English): interactive keyboard map, leader keys, and searchable shortcut list.</em>
+</p>
 
 `Space › N` opens Notepad, `Space › F › D` opens Downloads, `Space › W › H` puts the window on the left half.
 Tap Space and it types a space as always; hold it and it leads a shortcut. SpaceHop tells the two apart.
 
-- **Small**: one executable of about 4 MB. No installer, no administrator rights, no runtime to install
-- **Fast**: the keyboard hook usually takes under a millisecond per key; when idle it does nothing at all
-- **Native**: the interface is drawn by the program itself, no web technology; Chinese / English, dark / light
-- **Clean**: never records what you type; the only thing that goes online is the daily update check, which you can turn off; the configuration is JSON you can read and edit
+## Why SpaceHop
+
+- **Small & standalone**: a single executable under 5 MB (~4.6 MB x64, ~4.2 MB ARM64; CI enforces `< 10 MB`). No installer, no administrator rights, no external runtime, and zero third-party Go dependencies.
+- **Fast & quiet**: the low-level keyboard hook usually handles a key event in under a millisecond; Start-menu `.lnk` shortcuts are parsed directly instead of resolved by the shell; when idle it does not poll.
+- **Native UI**: drawn directly by the program with no WebView or web technologies; Chinese / English and dark / light / follow Windows.
+- **Typing-safe**: quick taps type normally, fast overlapping keystrokes pass through, unbound keys are replayed untouched, and full-screen games or listed apps disable interception automatically.
+- **Clean & transparent**: never records what you type; configuration is plain, hot-reloaded JSON with automatic backups; the only network request is a daily update check you can turn off.
+
+| Spec | Value | Notes |
+| --- | --- | --- |
+| Current version | `0.3.3` | Tracked in [`VERSION`](./VERSION); see [`CHANGELOG.md`](./CHANGELOG.md) |
+| Architectures | Windows 10 / 11 (`amd64`, `arm64`) | Built with `CGO_ENABLED=0` |
+| Binary size | ~4.6 MB (`amd64`), ~4.2 MB (`arm64`) | Local build reference; CI enforces `< 10 MB` per `.exe` |
+| Dependencies | None (Go 1.22+ stdlib + Win32 API) | Uses Windows WinHTTP and a compact SHA-256 to stay small |
+| `.lnk` launch speedup | 380–480 ms → 100–180 ms | Key press to window open in test VM ([`CHANGELOG.md`](./CHANGELOG.md), v0.2.2) |
+| Activity log | In-memory only (latest 300 entries) | Never written to disk; keystroke text is not recorded |
 
 ## Install
 
-1. Download `SpaceHop-amd64.exe` from [Releases](../../releases/latest) (`SpaceHop-arm64.exe` for ARM devices).
-2. Put it somewhere permanent and run it. An icon appears in the tray; the first run opens the settings window.
-3. To have it start with Windows: Settings › General › Start with Windows.
+| Platform | Asset | Notes |
+| --- | --- | --- |
+| Windows 10 / 11 (x64) | `SpaceHop-amd64.exe` | Standard PC / Intel / AMD |
+| Windows 10 / 11 (ARM64) | `SpaceHop-arm64.exe` | Windows on ARM devices |
+| Checksums | `SHA256SUMS.txt` | Published alongside every GitHub Release |
 
-Windows 10 or 11. Updates are built in (see [Updates](#updates)). The executable is not code-signed, so SmartScreen may warn on the first run: choose “More info › Run anyway”.
+1. Download `SpaceHop-amd64.exe` (or `SpaceHop-arm64.exe` for ARM) from [Releases][releases-latest].
+2. Put it in a permanent, user-writable folder (avoid `Program Files` if you want in-app updates) and run it. A tray icon appears; the first run opens the settings window.
+3. Optional — start at login: **Settings › General › Start with Windows**.
+
+> [!NOTE]
+> SpaceHop does not require an installer or administrator rights. Because the executable is not code-signed, Windows SmartScreen may show a warning on first run — choose **More info › Run anyway**.
 
 ## First steps
 
-<img src="assets/hint.png" width="250" align="right" alt="The hint window">
-
-Hold Space for about half a second and a hint window lists the keys you can press. These come built in:
-
-| Keys | Action |
-| --- | --- |
-| `Space › E` | Open File Explorer |
-| `Space › N` | Open or switch to Notepad |
-| `Space › F › D` | Open the Downloads folder |
-| `Space › W › H / L / K / J` | Window to the left half / right half / maximized / centred; can be repeated |
-| `Space › Tab` | Switch to the previous window |
-| `Space › ,` | Open settings |
-
-While the hint is showing: `Esc` cancels, `Backspace` goes up a level, `/` searches every shortcut.
-
-To create or change a shortcut, click any key on the keyboard in the settings window.
-
-<br clear="right">
+<table>
+  <tr>
+    <td valign="top" width="275">
+      <p align="center">
+        <img src="assets/hint.png" width="250" alt="SpaceHop hint window in dark theme listing available shortcut keys under Space">
+        <br>
+        <em>Hint window preview (dark theme, sample bilingual entries).</em>
+      </p>
+    </td>
+    <td valign="top">
+      <p>Hold Space for about half a second and the hint window lists the keys you can press. These shortcuts come built in:</p>
+      <table>
+        <thead>
+          <tr><th>Keys</th><th>Action</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>Space › E</code></td><td>Open File Explorer</td></tr>
+          <tr><td><code>Space › N</code></td><td>Open or switch to Notepad</td></tr>
+          <tr><td><code>Space › F › D</code></td><td>Open the Downloads folder</td></tr>
+          <tr><td><code>Space › F › H</code></td><td>Open your home folder</td></tr>
+          <tr><td><code>Space › W › H / L / K / J</code></td><td>Window left half / right half / maximized / centred (repeatable)</td></tr>
+          <tr><td><code>Space › Tab</code></td><td>Switch to the previous window</td></tr>
+          <tr><td><code>Space › ,</code></td><td>Open settings</td></tr>
+        </tbody>
+      </table>
+      <p>While the hint is showing: <code>Esc</code> cancels, <code>Backspace</code> goes up a level, and <code>/</code> searches every shortcut. Click any key on the keyboard map in Settings to create or edit a shortcut.</p>
+    </td>
+  </tr>
+</table>
 
 ## Features
 
 **Typing is left alone**
 
-- A tap of Space types a space; in fast typing, the next key landing on a held Space does not trigger anything
-- A key with no shortcut on it is typed as usual, together with the space
+- A quick tap of Space types a space; in fast typing, the next key landing on a held Space passes through without triggering a shortcut
+- A key with no shortcut bound is typed as usual together with the space
 - `Shift / Ctrl / Alt / Win + Space` are untouched; hold-Space-and-drag (panning a canvas) keeps working
-- Off automatically in full-screen games, and in any apps you list
+- Automatically disabled in exclusive full-screen games and in any apps you exclude
 
 **Shortcuts**
 
-- One key, or a sequence of up to 8; several can run in a row without releasing the leader
-- Each one can be limited to certain apps, or kept out of them
+- One key, or a sequence of up to 8 keys; multiple shortcuts can run without releasing the leader
+- Each shortcut can be limited to specific apps or excluded from them
 - Prefix actions: `Space › G` runs something while `Space › G › H` stays reachable
-- After running: back to the top, stay on the level (to repeat), or end
-- Conflicts are pointed out when saving: same keys in overlapping scopes, or a shorter shortcut in the way
+- After running: return to the top level, stay on the current level (to repeat), or finish
+- Conflicts are flagged on save: identical keys in overlapping scopes, or a shorter shortcut blocking a longer one
 
 <details>
 <summary><b>Leader keys</b>: Space is only the default; four kinds can live side by side</summary>
@@ -76,95 +138,165 @@ To create or change a shortcut, click any key on the keyboard in the settings wi
 
 | Action | What it does |
 | --- | --- |
-| Open app | Start it, or switch to it when it is running; when already in front, go to its next window, minimize, or switch back; arguments; several apps can rotate on one key |
+| Open app | Start it, or switch to it when running; when already in front, cycle its windows, minimize, switch back, or launch a new copy; arguments; rotate multiple apps on one key |
 | Open URL | In the default browser or one you choose |
 | File / folder | Optionally with an app you choose |
 | Run file | Scripts, batch files, executables, with arguments |
-| Run command | cmd or PowerShell, optionally without a window |
+| Run command | `cmd` or PowerShell, optionally without a window |
 | Keystroke | Any combination; holding the trigger key repeats it |
-| Insert text | Typed, or pasted with the clipboard put back; `{{cursor}}` `{{clipboard}}` `{{date}}` `{{time}}` |
-| Menu command | An item of the front window's menu bar, such as `File->Save As...` |
-| Window | Halves, thirds, quarters, maximize, centre, next display, custom position; switch to the previous window |
+| Insert text | Typed, or pasted with the clipboard restored; supports `{{cursor}}`, `{{clipboard}}`, `{{date}}`, `{{time}}` |
+| Menu command | Run an item of the front window's menu bar, such as `File->Save As...` |
+| Window | Halves, thirds, quarters, maximize, centre, restore, minimize, next display, close, custom position, switch to previous or same-app window |
 | Input method | Switch to a language's input method, or the next one |
-| Notification | Shows a notification; clicking it can open a URL |
-| System | Lock, sleep, display off, show desktop, pause SpaceHop |
+| Notification | Shows a tray notification; clicking it can open a URL |
+| System | Lock, sleep, display off, show desktop, open settings, pause / resume SpaceHop |
 
 </details>
 
 <details>
 <summary><b>Hint window and housekeeping</b></summary>
 
-- Hint window: modern or classic style, dark, light or following Windows; drag it anywhere; adjustable delay, or off; shortcuts you know well are shown fainter
-- Export and import shortcuts (merge or replace; duplicates skipped or overwritten), or copy them through the clipboard
-- Every save is backed up; restore with one click in settings
-- Activity log: see how each key press was judged (in memory only; what you type is not recorded)
+- Hint window: modern or classic style, dark, light, or following Windows; draggable anywhere; adjustable delay or turned off; familiar shortcuts (run 20+ times) dim automatically
+- Export and import shortcuts (merge or replace; skip or overwrite duplicates), or copy/paste them through the clipboard
+- Every save creates a backup; restore with one click in Settings › General
+- Activity log: inspect how each key event was judged (kept in memory only; typed text is not recorded)
 
 </details>
 
-## Updates
+## Privacy, Security and Updates
 
-SpaceHop asks GitHub for the newest release about once a day. When there is one, a notice appears and the tray menu offers **Update**; nothing is installed or restarted until you click. The update is downloaded, checked against the release's `SHA256SUMS.txt`, test-started, and only then swapped in; the old file is kept until the new version has run, and put back if it cannot start.
+### Local data on disk
 
-- It sends nothing about you, only an ordinary HTTPS request to `github.com`; the system proxy and certificates are used
-- Turn it off in Settings › About › Check for updates automatically
-- If the folder is not writable (for example `Program Files`), SpaceHop says so and links to the download page
-- The checksum protects against a damaged or tampered download, not against a compromised release; the executable is not code-signed
+SpaceHop stores all user state in `%APPDATA%\SpaceHop\` (overrideable via the `SPACEHOP_DIR` environment variable):
 
-## Configuration file
+| File / folder | Purpose |
+| --- | --- |
+| `config.json` | Plain JSON configuration. Edit and save it directly — SpaceHop reloads changes automatically and keeps the previous valid config if there is an error |
+| `config.json.bak` | The version immediately before the last save |
+| `backups\` | Dated automatic backups (written at most once every 10 minutes; newest 30 kept) |
+| `stats.json` | Per-shortcut run counts (only existing binding IDs) used to dim familiar shortcuts and show stats on About |
+| `update.json` | Update check state (last check timestamp, latest version seen, last notified version) |
+| `spacehop.log` | Diagnostic log (rotated to `spacehop.log.old` above 1 MB) |
+| `welcomed` | Empty marker file indicating the first-run settings window has already been shown |
 
-`%APPDATA%\SpaceHop\config.json`. Edit and save it; SpaceHop reloads it by itself. If the content has a problem you are told, and the previous configuration stays in use.
+The **Activity** log is never written to disk — it keeps at most the latest 300 decision entries in memory and does not record typed content.
 
-Next to it, `config.json.bak` is the version before the last save, and `backups\` holds dated automatic backups (the newest 30).
+### Network scope & telemetry
+
+- **Zero telemetry**: no analytics, crash uploads, keystrokes, or configuration data leave your machine.
+- **Only one outbound check**: on release builds (`vX.Y.Z`), SpaceHop checks GitHub for a newer release roughly once a day (timer wakes every 6 hours and queries the server only when at least 20 hours have passed without a known update).
+- **Strict host allowlist via WinHTTP**: requests use Windows WinHTTP with system certificates and proxy settings (`HTTPS_PROXY` / `ALL_PROXY` env vars first, then Windows Internet Settings). Only HTTPS `GET` requests to `github.com`, `api.github.com`, and `*.githubusercontent.com` are allowed (up to 5 redirects, each validated against the allowlist).
+- **Opt out**: disable automatic checks in **Settings › About › Check for updates automatically** (sets `"noUpdateCheck": true` in `config.json`).
+
+### Verification, SmartScreen & update safety
+
+When an update is available, SpaceHop notifies you and adds **Update** to the tray menu. Nothing is downloaded, replaced, or restarted until you click:
+
+1. Downloads the matching `.exe` (capped at 64 MB) and `SHA256SUMS.txt` from the release.
+2. Verifies the SHA-256 digest against `SHA256SUMS.txt` and checks the Windows PE `MZ` header; any failure deletes the temporary file.
+3. Runs a quick start-up probe (`--probe`, 15 s timeout) before touching the current binary.
+4. Renames the running `.exe` to `.old`, moves the new binary in place, and starts it with `--after-update <pid>`. If the new version fails to start, it automatically rolls back to `.old`; once healthy, `.old` / `.bad` / `.new` are cleaned up.
+
+- **Non-writable directories**: if SpaceHop lives in a read-only or protected folder (such as `Program Files`), it reports the permission error without modifying files and links to the Releases page for manual download.
+- **SmartScreen & signing boundary**: releases are not code-signed, so SmartScreen may prompt on first run. `SHA256SUMS.txt` protects against corrupted or tampered downloads, not against a compromised release source.
 
 ## Command line
 
-While SpaceHop is running, run it again with an argument:
+While SpaceHop is running, invoke the executable again with an argument to control it from scripts, launchers, or AI agents. Commands are forwarded to the running instance via a single-instance mutex (`Local\SpaceHop.Instance`) and `WM_COPYDATA`; if SpaceHop is not running, only no-argument launch or `--settings` starts it.
 
 | Argument | Effect |
 | --- | --- |
-| `--settings` | Open settings |
-| `--toggle` | Pause / resume (also `--enable`, `--disable`) |
-| `--run "Notepad"` | Run a shortcut's action by name or id |
-| `--reload` | Read the configuration file again |
-| `--update` | Check for updates and install a newer version |
-| `--quit` | Quit |
+| `--settings` | Open the settings window |
+| `--toggle` | Pause / resume SpaceHop (also `--enable`, `--disable`) |
+| `--run "<name or id>"` | Execute a shortcut's action by display name or binding ID |
+| `--reload` | Re-read `config.json` immediately |
+| `--update` | Check for updates and install a newer release if available |
+| `--quit` | Quit the running instance |
 
-## Known limits
+**Scripting / AI automation example (PowerShell):**
 
-- Does not work while the front window belongs to a program run as administrator. That is a Windows rule; running SpaceHop as administrator too lifts it.
-- Menu commands need a standard menu bar. For browsers, Office, VS Code and other self-drawn interfaces, use “Keystroke”.
-- Input methods can only be switched by language. With several input methods under one language, Windows offers no way to pick one directly.
-- Search in the hint window matches the letters you press against names, keys and target paths. It does not go through an input method, so search Chinese names by path or keys.
-- The settings window is mouse-only for now (apart from text fields and key recording) and does not support screen readers.
+```powershell
+# Inspect or edit %APPDATA%\SpaceHop\config.json (plain JSON), then reload
+.\SpaceHop-amd64.exe --reload
+
+# Trigger an existing shortcut, pause/resume, or run an update check
+.\SpaceHop-amd64.exe --run "Notepad"
+.\SpaceHop-amd64.exe --toggle
+.\SpaceHop-amd64.exe --update
+```
+
+> [!TIP]
+> Set `SPACEHOP_DIR` to point SpaceHop at an isolated folder when testing configurations or automating experiments without touching your personal `%APPDATA%\SpaceHop\config.json`.
+
+## Known limits & troubleshooting
+
+<details>
+<summary><b>Common limits and fixes</b></summary>
+
+| Limit / Issue | Cause & Solution |
+| --- | --- |
+| Shortcuts do not fire in an admin window | Windows blocks low-level hooks from sending input to elevated windows (UIPI). Run SpaceHop as administrator too if you need it there. |
+| Menu command does nothing | Requires a standard Win32 menu bar. For browsers, Office, VS Code, and other custom-drawn apps, use the **Keystroke** action instead. |
+| Cannot pick a specific IME under one language | Windows only exposes switching input methods by language. When multiple IMEs share a language, SpaceHop cannot address one directly. |
+| Hint search (`/`) does not accept Chinese input | Search matches key presses directly against names, keys, and target paths without going through an IME. Search Chinese entries by their keys or path. |
+| Settings window keyboard / screen reader support | Settings is currently mouse-only (except text inputs and key recording) and does not yet support screen readers. |
+| Manual `config.json` edit ignored or warning shown | SpaceHop validates on reload; invalid JSON leaves the previous valid config active. Fix the syntax or restore from `config.json.bak` / `backups\`. |
+| In-app update fails with permission error | The executable is inside a non-writable folder (e.g., `Program Files`). Move it to a user-writable folder or download the new `.exe` from [Releases][releases-latest]. |
+
+</details>
 
 ## Build from source
 
-Go 1.22 or newer. Builds on any system, with no other tools:
+<details>
+<summary><b>Build, test & architecture layout</b> (Go 1.22+, builds on macOS, Linux, or Windows)</summary>
 
-```
+No external tools or third-party Go modules are needed:
+
+```sh
 ./build.sh
 ```
 
-The executables land in `dist/`. The version lives only in the `VERSION` file.
+Executables and `SHA256SUMS.txt` are written to `dist/`. The release version is read from [`VERSION`](./VERSION) (or pass one explicitly: `./build.sh 1.2.3`). Icons and Windows resources are generated purely in Go by `tools/mkicon` and `tools/mkres`.
 
 | Directory | Contents | Needs Windows |
 | --- | --- | --- |
-| `internal/engine` | Deciding tap or hold, sequences, search | no |
-| `internal/ui`, `internal/raster` | All logic and drawing of the settings window | no |
-| `internal/win` | Keyboard hook, windows, tray, the actions | yes |
+| `internal/engine` | Tap-vs-hold detection, sequences, search | No |
+| `internal/ui`, `internal/raster` | Settings window logic and software renderer | No |
+| `internal/config`, `internal/update`, `internal/lnk`, `internal/i18n` | Config, backups, updater, `.lnk` parser, localization | No |
+| `internal/win` | Keyboard/mouse hooks, hint overlay, tray, WinHTTP, actions | Yes |
 
+```sh
+go test ./...                               # logic, UI, raster, updater, and config tests
+dist\SpaceHop-amd64.exe --selftest out      # real desktop self-test on Windows
+dist\SpaceHop-amd64.exe --selftest out ui   # settings window only; sends no keys
 ```
-go test ./...                               tests of the logic, the interface and the drawing
-dist\SpaceHop-amd64.exe --selftest out      a self-test that really runs on Windows
-dist\SpaceHop-amd64.exe --selftest out ui   settings window only; sends no keys
+
+The self-test sends real keystrokes, verifies pass-through rules, captures screenshots of the hint window and settings pages, exercises actions against Notepad, and measures hook and redraw timings. [CI][ci-workflow] builds both architectures on every commit and runs the self-test on Windows. On macOS, `tools/vm.sh` runs the same self-test inside a Parallels VM.
+
+</details>
+
+## Contributing
+
+Issues for bug reports and feature ideas are welcome. Pull requests are welcome too — for larger changes, please open an issue first to discuss the approach.
+
+Before opening a PR, run the same checks as [CI][ci-workflow]:
+
+```sh
+test -z "$(gofmt -l .)"
+go vet ./... && GOOS=windows GOARCH=amd64 go vet ./... && GOOS=windows GOARCH=arm64 go vet ./...
+go test ./...
 ```
 
-The self-test presses real keys and checks which ones get through, photographs the hint window and every page of the settings, runs the actions against Notepad, and measures the keyboard hook and redraw times. CI builds both architectures on every commit and runs it on Windows. On a Mac, `tools/vm.sh` runs the same self-test in a Parallels virtual machine.
+**Security**: please do not report potential security issues (such as updater verification, hook behavior, or command execution bugs) in public issues. Use GitHub Security Advisories if enabled, or contact the maintainer privately.
 
-## Credit
+## Acknowledgements
 
-Holding Space as a leader key comes from [SpaceLauncher](https://spacelauncherapp.com/) on macOS. SpaceHop is an independently written Windows program and is not affiliated with it.
+- **Design inspiration**: holding Space as a leader key comes from [SpaceLauncher](https://spacelauncherapp.com/) on macOS. SpaceHop is an independently written Windows program and is not affiliated with it.
+- **Dependencies**: zero third-party Go dependencies ([`go.mod`](./go.mod) declares only `go 1.22`). SpaceHop relies solely on the Go standard library, native Windows APIs (including WinHTTP), and in-repo Go generators (`tools/mkicon`, `tools/mkres`) plus a compact SHA-256 implementation (`internal/update/sha256.go`).
 
 ## License
 
-[MIT](LICENSE).
+Licensed under the [**MIT + No Capture License (`MITNC-1.1`)**](./LICENSE) (`SPDX-License-Identifier: LicenseRef-MITNC-1.1`, source-available — not OSI Open Source). Anyone except an Excluded Party may freely use, copy, modify, distribute, and use this software commercially, provided copyright, license notices, and Section 2 remain intact; AI labs that train on public works while applying asymmetric research restrictions or VIP gating are excluded from license rights and text-and-data-mining uses. Provided "as is", without warranty.
+
+[releases-latest]: https://github.com/Jaaayden/spacehop/releases/latest
+[ci-workflow]: https://github.com/Jaaayden/spacehop/actions/workflows/ci.yml
